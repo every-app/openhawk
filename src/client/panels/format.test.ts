@@ -74,6 +74,30 @@ describe("a time in a chart of hours", () => {
     expect(fullTime(again, "en-US", zone)).toMatch(/^Nov 1, 1:00\sAM EST$/u);
   });
 
+  it.each([
+    "2026-13-01T10:00:00Z",
+    "2026-02-30T10:00:00Z",
+    "2025-02-29T10:00:00Z",
+    "2026-12-01T25:00:00Z",
+    "2026-12-01T10:00:00+24:00",
+  ])("keeps an invalid moment as text: %s", (value) => {
+    expect(shortTime(value, "en-US", "UTC")).toBe(value);
+    expect(fullTime(value, "en-US", "UTC")).toBe(value);
+    expect(momentText(value)).toBeUndefined();
+  });
+
+  it.each([
+    ["2024-02-29T10:00:00Z", "10:00 AM"],
+    ["2026-12-01T10:00:00+05:30", "4:30 AM"],
+    ["2026-12-01T24:00:00Z", "12:00 AM"],
+    ["0001-01-01T10:00:00Z", "10:00 AM"],
+    ["0099-01-01T10:00:00Z", "10:00 AM"],
+  ])("formats a valid moment: %s", (value, expected) => {
+    expect(shortTime(value, "en-US", "UTC")).toBe(expected);
+    expect(fullTime(value, "en-US", "UTC")).not.toBe(value);
+    expect(momentText(value)).toBeDefined();
+  });
+
   it("stays as it was sent in a chart of days", () => {
     expect(shortTime(first, "en-US")).toBe(first);
     expect(shortTime("2026-11-01", "en-US")).toBe("Nov 1");
