@@ -16,6 +16,7 @@ import { capturedLogs } from "./testing/logs.ts";
 
 const calls = vi.hoisted((): string[] => []);
 const writerTokens = vi.hoisted((): string[] => []);
+const identityCheckedAt = vi.hoisted((): Date[] => []);
 const publishedAt = vi.hoisted((): Date[] => []);
 const fault = vi.hoisted(() => ({
   projection: false,
@@ -94,6 +95,10 @@ vi.mock("./storage/identity-publisher.ts", () => ({
       }
       return { published: [], compacted: [], collected: { builds: [] } };
     }),
+}));
+vi.mock("./storage/quiet-cleanup.ts", () => ({
+  cleanQuietIdentity: (_table: unknown, at: Date) =>
+    Effect.sync(() => identityCheckedAt.push(at)),
 }));
 const bucket = {
   get: () => Promise.resolve(null),
@@ -203,6 +208,12 @@ describe("independent trigger delivery", () => {
     publishedAt.length = 0;
     await run("* * * * *", 61_000);
     expect(publishedAt).toEqual([new Date(61_000)]);
+  });
+  it("checks the identity table for old files in housekeeping only", async () => {
+    identityCheckedAt.length = 0;
+    await run("* * * * *", 0);
+    await run("*/15 * * * *", 900_000);
+    expect(identityCheckedAt).toEqual([new Date(900_000)]);
   });
   it("propagates a failed projection without running cleanup and permits a later retry", async () => {
     calls.length = 0;

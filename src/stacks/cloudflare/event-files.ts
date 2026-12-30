@@ -1,20 +1,16 @@
-import { Effect, Option, Schedule } from "effect";
-import { restCatalogLoadTable } from "icebird";
-import { restCatalogUpdateTable } from "icebird/src/catalog/rest.js";
+import { Effect, Schedule } from "effect";
 
 import { keyOf, LakeTableError, tableError } from "../../cloud/lake/iceberg.ts";
 import type { LakeBucket, LakeResources } from "../../cloud/lake/lake.ts";
-import { LAKE_NAMESPACE, LAKE_TABLE } from "../../cloud/lake/lake.ts";
-import { CommitConflict } from "../../server/storage/event-files.ts";
 import type {
   EventFiles,
   EventLake,
   StoredFile,
 } from "../../server/storage/event-files.ts";
-import { writableResolver } from "../../server/storage/identity-build.ts";
 import type { WritableBucket } from "../../server/storage/identity-build.ts";
 import type { LakeUpkeep } from "../../server/storage/lake-upkeep.ts";
-import { connect, hasMethod } from "./event-tables.ts";
+import { hasMethod } from "./event-tables.ts";
+import { r2ExpiringTable, settingsOf } from "./expiring-table.ts";
 
 interface EditableBucket extends WritableBucket {
   readonly head: (
@@ -59,12 +55,6 @@ const asked = <Value>(message: string, ask: () => Promise<Value>) =>
   Effect.tryPromise({ try: ask, catch: tableError(message) }).pipe(
     Effect.retry(RETRY),
   );
-
-const isConflict = (cause: unknown) =>
-  cause instanceof Error &&
-  /\b409\b|CommitFailed|conflict/iu.test(cause.message);
-
-const EVENTS_TABLE = { namespace: LAKE_NAMESPACE, table: LAKE_TABLE };
 
 const uploadTo = (bucket: EditableBucket, key: string) =>
   Effect.gen(function* () {
@@ -128,41 +118,12 @@ export const r2EventFiles = (
         message: "the lake bucket binding can't change files",
       });
     }
-    const catalog = yield* Effect.tryPromise({
-      try: connect(lake),
-      catch: tableError("couldn't reach the catalog"),
-    });
     const opened: EventLake = {
-      resolver: writableResolver(bucket, bucketName),
-      load: Effect.map(
-        Effect.tryPromise({
-          try: () => restCatalogLoadTable(catalog, EVENTS_TABLE),
-          catch: tableError("couldn't load the events table"),
-        }),
-        ({ metadata }) => metadata,
+      ...(yield* r2ExpiringTable(lake, bucket, upkeep, "events")),
+      merging: Effect.map(
+        settingsOf(upkeep, "events"),
+        (config) => config?.compaction,
       ),
-      merging: upkeep.read("events").pipe(
-        Effect.timeout("5 seconds"),
-        Effect.option,
-        Effect.map(
-          (config) => Option.getOrUndefined(Option.flatten(config))?.compaction,
-        ),
-      ),
-      commit: ({ requirements, updates }) =>
-        Effect.asVoid(
-          Effect.tryPromise({
-            try: () =>
-              restCatalogUpdateTable(catalog, {
-                ...EVENTS_TABLE,
-                requirements,
-                updates,
-              }),
-            catch: (cause) =>
-              isConflict(cause)
-                ? new CommitConflict({ cause })
-                : tableError("couldn't commit the rewrite")(cause),
-          }),
-        ),
       read: (path, offset, length) =>
         asked(`couldn't read ${path}`, () =>
           bucket

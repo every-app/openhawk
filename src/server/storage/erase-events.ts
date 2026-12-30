@@ -28,6 +28,7 @@ import {
 import type { SliceLimits } from "./event-slice.ts";
 import { dataFileOf, SLICE_LIMITS, writeSlice } from "./event-slice.ts";
 import { liveFiles, swapFile } from "./event-swap.ts";
+import { cleanQuietEvents } from "./quiet-cleanup.ts";
 
 export type EraseStep = "idle" | "waiting" | "more";
 
@@ -272,6 +273,7 @@ const check = (work: Work) =>
       oldestSequence(metadata) < run.cleanSequence &&
       run.cleanSequence <= metadata["last-sequence-number"]
     ) {
+      yield* cleanQuietEvents(lake, metadata, run.cleanSequence);
       return "waiting" as const;
     }
     const live = new Set(

@@ -1,10 +1,10 @@
 import { sql } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 
 import { D1, fromNow, readRows, valuesOf } from "../db/d1.ts";
 import { now } from "../db/tables/sqlite/time.ts";
-import { objectKeysOf, Purge, StoredKeys } from "./purge.ts";
+import { LastDeletion, objectKeysOf, Purge, StoredKeys } from "./purge.ts";
 
 const Id = Schema.Struct({ id: Schema.Finite });
 const ExpiringSet = Schema.Struct({ id: Schema.String, ...StoredKeys.fields });
@@ -29,6 +29,17 @@ export const PurgeD1 = Layer.effect(
       outdated: Effect.map(
         batch([newerVersion]),
         ([rows = []]) => rows.length > 0,
+      ),
+      lastDeletion: Effect.map(
+        readRows(
+          batch,
+          LastDeletion,
+          sql`select max(deleted) as at from (
+              select max(cutoff_received_at) as deleted from basin_erasure
+              union all select max(profiles_through) from basin_erasure
+              union all select max(deleted_at) from basin_retention)`,
+        ),
+        ([row]) => Option.fromNullishOr(row?.at),
       ),
       projects: ids(sql`select id from projects order by id`),
       deleting: (landingMs) =>
