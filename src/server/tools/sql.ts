@@ -26,7 +26,7 @@ The tables are \`events\` and \`sessions\`. People, groups, error issues and rec
 
 \`events\` has uuid, event, distinct_id, properties, timestamp (event time), created_at (receipt time), $session_id, $window_id, elements_chain, elements_chain_href, person_id and $group_0 to $group_4. Times use the project's timezone. Count people with \`count(DISTINCT person_id)\`. person_id is the person's UUID, as in persons_list. For a deleted person or events without a person profile, filter \`distinct_id\`. Copies with the same uuid and event count once per UTC day of timestamp, so a retry whose timestamp falls on another day counts twice.
 
-Functions include count, countIf, sum, avg, min, max, uniq, argMax, if, multiIf, coalesce, lower, concat, toDate, toStartOfHour, toStartOfDay, toStartOfWeek and toStartOfMonth.
+Functions include count, countIf, sum, avg, min, max, uniq, argMax, tuple, if, multiIf, coalesce, lower, concat, toDate, toStartOfHour, toStartOfDay, toStartOfWeek and toStartOfMonth.
 
 Read a property with \`properties.$current_url\`, \`properties.$set.email\` or \`properties['my-key']\`. A property has its first value's type; values that don't fit are NULL. Through a subquery or WITH, \`properties.x\` is text: select it inside. For any value's text, use \`JSONExtractString(properties, 'my-key')\`. Query event names first.
 

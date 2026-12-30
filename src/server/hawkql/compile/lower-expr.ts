@@ -11,6 +11,7 @@ import { lowerBinary, lowerCast, lowerIn, lowerInterval } from "./operators.ts";
 import { checkPersonIdUse } from "./person-ids.ts";
 import { settled, settledInside } from "./settled.ts";
 import { asCondition } from "./spec.ts";
+import { checkTupleUse } from "./tuples.ts";
 import type { Lowered, Ty } from "./types.ts";
 import { boolTy, byteTy, isNumeric, lowered, NULL_TY, ty } from "./types.ts";
 
@@ -127,7 +128,13 @@ const lowerIndex = (expr: Index, recur: (child: Expr) => Lowered): Lowered => {
 
 export const lowerExpr = (lowering: Lowering, expr: Expr): Lowered => {
   const recur = (child: Expr) =>
-    settledInside(checkPersonIdUse(expr, child, lowerExpr(lowering, child)));
+    settledInside(
+      checkTupleUse(
+        expr,
+        child,
+        checkPersonIdUse(expr, child, lowerExpr(lowering, child)),
+      ),
+    );
   switch (expr.kind) {
     case "constant": {
       return lowered(expr, constantTy(expr));
@@ -205,7 +212,10 @@ export const lowerExpr = (lowering: Lowering, expr: Expr): Lowered => {
       return lowerArrayLiteral(expr.items.map((item) => recur(item)));
     }
     case "tuple": {
-      return fail("unsupported_syntax", "Tuples are only allowed after IN.");
+      return fail(
+        "unsupported_syntax",
+        "(a, b) is only allowed after IN; write tuple(a, b) for a tuple.",
+      );
     }
     case "subquery": {
       return lowerSubquery(lowering, expr.query);

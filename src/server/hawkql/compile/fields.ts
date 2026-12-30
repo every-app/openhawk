@@ -3,13 +3,31 @@ import type { Position } from "../errors.ts";
 import type { CompileState, RelationInfo, Scope } from "./context.ts";
 import { call, cast, coalesce, constant, fail } from "./context.ts";
 import { SESSION_FIELD } from "./lazy-session.ts";
+import { FIELD_SEPARATOR } from "./pack-plan.ts";
 import { readProperty } from "./properties.ts";
 import { groupAt, RESERVED_NAMES, UNSERVED_EVENTS_FIELDS } from "./schema.ts";
 import { isNamed } from "./select-parts.ts";
+import { tupleSql } from "./tuples.ts";
 import type { Lowered, Ty } from "./types.ts";
-import { lowered, ty } from "./types.ts";
+import { lowered, NULL_TY, ty } from "./types.ts";
 
 const NO_UUID = "00000000-0000-0000-0000-000000000000";
+
+const EMPTY_LIST = {
+  sql: constant(`0${FIELD_SEPARATOR}`),
+  ty: ty("string"),
+};
+
+const tupleDefaults = new WeakMap<readonly Ty[], Expr>();
+
+const defaultInside = (item: Ty, sql: Expr | undefined) => {
+  if (item.nullable) {
+    return { sql: constant(null), ty: NULL_TY };
+  }
+  return item.base === "array"
+    ? EMPTY_LIST
+    : { sql: sql ?? constant(null), ty: item };
+};
 
 export const typeDefault = (type: Ty): Expr | undefined => {
   switch (type.base) {
@@ -36,6 +54,18 @@ export const typeDefault = (type: Ty): Expr | undefined => {
     }
     case "array": {
       return call("array_of");
+    }
+    case "tuple": {
+      const { items = [] } = type;
+      const made = tupleDefaults.get(items);
+      if (made !== undefined) {
+        return made;
+      }
+      const sql = tupleSql(
+        items.map((item) => defaultInside(item, typeDefault(item))),
+      );
+      tupleDefaults.set(items, sql);
+      return sql;
     }
     case "interval":
     case "null":

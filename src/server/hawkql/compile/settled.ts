@@ -13,16 +13,17 @@ const NOT_A_NUMBER = cast(constant("NaN"), "DOUBLE");
 
 export const settled = (value: Lowered): Lowered => {
   const { whenEmpty, ...type } = value.ty;
+  if (whenEmpty !== "default" || !EMPTY_VALUES.has(type.base)) {
+    return value;
+  }
   const fallback = typeDefault(value.ty);
-  return whenEmpty === "default" &&
-    EMPTY_VALUES.has(type.base) &&
-    fallback !== undefined
-    ? {
+  return fallback === undefined
+    ? value
+    : {
         ...value,
         sql: coalesce(value.sql, fallback),
         ty: { ...type, nullable: false },
-      }
-    : value;
+      };
 };
 
 export const settledInside = (value: Lowered): Lowered => {

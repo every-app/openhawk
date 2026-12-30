@@ -29,6 +29,7 @@ import { text } from "./spec.ts";
 import { firstStored } from "./stored-text.ts";
 import { TEXT_SPECS } from "./text-functions.ts";
 import { TEXT_SLICE_SPECS } from "./text-slices.ts";
+import { sortable, TUPLE_SPECS } from "./tuples.ts";
 import type { Lowered } from "./types.ts";
 import { lowered, ty } from "./types.ts";
 import { URL_SPECS } from "./urls.ts";
@@ -45,10 +46,12 @@ const SPECS: ReadonlyMap<string, Spec> = new Map([
   ...Object.entries(DATE_FUNCTION_SPECS),
   ...Object.entries(ROUNDING_SPECS),
   ...Object.entries(QUANTILE_SPECS),
+  ...Object.entries(TUPLE_SPECS),
 ]);
 
 const TAKES_ARRAYS: ReadonlySet<string> = new Set([
   ...Object.keys(ARRAY_SPECS),
+  "tuple",
   "length",
   "empty",
   "notEmpty",
@@ -183,7 +186,7 @@ const windowOf = (
       ? inherited
       : spec.orderBy.map((item) => ({
           ...item,
-          expr: withoutNaN(recur(item.expr)),
+          expr: withoutNaN(sortable(recur(item.expr))),
           nulls: item.nulls ?? "last",
         }));
   return {

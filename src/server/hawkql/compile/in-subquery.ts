@@ -112,8 +112,11 @@ export const lowerInSubquery = (
       "person_id can only be compared with another person_id in IN (SELECT …).",
     );
   }
-  if (only.ty.base === "array") {
-    return fail("type_mismatch", "The subquery after IN can't return arrays.");
+  if (only.ty.base === "array" || only.ty.base === "tuple") {
+    return fail(
+      "type_mismatch",
+      "The subquery after IN can't return arrays or tuples.",
+    );
   }
   if (
     !isUtc(lowering.state.env.timezone) &&

@@ -2,7 +2,7 @@ import type { Call, Expr } from "../ast.ts";
 import { binary, call, constant, fail } from "./context.ts";
 import type { Lowering } from "./lower-expr.ts";
 import type { Lowered, Ty } from "./types.ts";
-import { isText, isTime, lowered, ty } from "./types.ts";
+import { holdsTuple, isText, isTime, lowered, ty } from "./types.ts";
 import { checkedZone } from "./zoned.ts";
 
 export type Recur = (expr: Expr) => Lowered;
@@ -75,7 +75,7 @@ const notCondition = (what: string): never =>
   );
 
 export const asCondition = (what: string, value: Lowered): Lowered => {
-  if (isText(value.ty) || isTime(value.ty)) {
+  if (isText(value.ty) || isTime(value.ty) || holdsTuple(value.ty)) {
     return notCondition(what);
   }
   return value.ty.base === "float"
@@ -114,6 +114,7 @@ export const conditionOf = (what: string, value: Lowered): Expr => {
     case "date":
     case "json":
     case "array":
+    case "tuple":
     case "interval":
     default: {
       return notCondition(what);
