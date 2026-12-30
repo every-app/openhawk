@@ -93,4 +93,37 @@ describe("arrayJoin", () => {
     );
     expect(sql.match(/UNION ALL/gu)).toHaveLength(18);
   });
+
+  it("unnests array literals using their compile-time length without an overflow guard", () => {
+    const result = compiled(
+      "select arrayJoin([toString(toDate(timestamp)), '__total__']) as period, count() from events group by period",
+    );
+    expect(result.sql).toContain(`("t2"."k" <= 2)`);
+    expect(result.sql).not.toContain("takes arrays of at most");
+    expect(checkLakeQuery(withScope(result.sql))).toBeUndefined();
+  });
+
+  it("unnests dynamic array expressions with the length guard", () => {
+    const result = compiled(
+      "select arrayJoin(splitByChar(',', toString(properties.tags))) as tag, count() from events group by tag",
+    );
+    expect(result.sql).toContain("takes arrays of at most 100 elements");
+    expect(checkLakeQuery(withScope(result.sql))).toBeUndefined();
+  });
+
+  it("refuses empty array literals, aggregates, and overly long literals", () => {
+    expect(rejection("select arrayJoin([]) from events")).toBe("type_mismatch");
+    expect(rejection("select arrayJoin(groupArray(event)) from events")).toBe(
+      "unsupported_syntax",
+    );
+    const tooLong = Array.from({ length: 101 }, (_unused, index) =>
+      String(index),
+    ).join(",");
+    expect(rejection(`select arrayJoin([${tooLong}]) from events`)).toBe(
+      "unsupported_syntax",
+    );
+    expect(rejection(`select arrayJoin(splitByChar(',', '${tooLong}'))`)).toBe(
+      "unsupported_syntax",
+    );
+  });
 });

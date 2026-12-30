@@ -150,12 +150,6 @@ const unified = (left: Ty, right: Ty): Ty | undefined => {
       wholeSeconds: left.wholeSeconds === true && right.wholeSeconds === true,
     };
   }
-  if (left.base === "array" && right.base === "array") {
-    if (left.item === undefined || right.item === undefined) {
-      return left.item === undefined ? right : left;
-    }
-    return left.item.base === right.item.base ? left : undefined;
-  }
   if (left.base === right.base) {
     return {
       ...(left.byte === true ? right : inAnyYear(left, right)),
@@ -174,7 +168,7 @@ const unified = (left: Ty, right: Ty): Ty | undefined => {
 const isEventUuid = (type: Ty): boolean =>
   type.eventUuid === true || type.base === "null";
 
-export const unify = (left: Ty, right: Ty): Ty | undefined => {
+const unifiedValues = (left: Ty, right: Ty): Ty | undefined => {
   const type = unified(left, right);
   if (type === undefined) {
     return undefined;
@@ -192,6 +186,22 @@ export const unify = (left: Ty, right: Ty): Ty | undefined => {
       : {}),
   };
 };
+
+const unifiedArrays = (left: Ty, right: Ty): Ty | undefined => {
+  if (left.item === undefined || right.item === undefined) {
+    return left.item === undefined ? right : left;
+  }
+  const item =
+    left.item.base === right.item.base
+      ? unifiedValues(left.item, right.item)
+      : undefined;
+  return item === undefined ? undefined : { ...left, item };
+};
+
+export const unify = (left: Ty, right: Ty): Ty | undefined =>
+  left.base === "array" && right.base === "array"
+    ? unifiedArrays(left, right)
+    : unifiedValues(left, right);
 
 export const CAST_TARGETS: ReadonlyMap<string, Base> = new Map<string, Base>([
   ["int", "integer"],
