@@ -1,5 +1,6 @@
 import { localTime } from "./compile/timezone.ts";
 import type { Ty } from "./compile/types.ts";
+import { unpackTuple } from "./unpack.ts";
 
 type Rows = readonly (readonly unknown[])[];
 
@@ -29,6 +30,12 @@ const inZone = (type: Ty, value: unknown, timezone: string): unknown => {
   if (type.base === "datetime" && typeof value === "string") {
     const time = localTime(type.zone ?? timezone, inMicros(value));
     return type.showsOffset === false ? time.replace(/Z$/u, "") : time;
+  }
+  if (type.base === "tuple" && typeof value === "string") {
+    return unpackTuple(type, value).map((each, index) => {
+      const item = type.items?.[index];
+      return item === undefined ? each : inZone(item, each, timezone);
+    });
   }
   const { item } = type;
   return item !== undefined && Array.isArray(value)

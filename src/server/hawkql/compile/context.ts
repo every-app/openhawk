@@ -84,6 +84,7 @@ export interface CompileState {
   readonly mentioned: ReadonlySet<string> | "all";
   readonly sessionWindows: WeakMap<TableRef, TimeWindow>;
   counter: number;
+  tupleValues: number;
   readonly personKeyRelations: Set<string>;
   readonly personIds: Set<string>;
   readonly physical: Set<string>;

@@ -147,6 +147,7 @@ export const toText = (env: CompileEnv, value: Lowered): Lowered => {
       );
     }
     case "array":
+    case "tuple":
     case "interval":
     case "unknown":
     default: {
@@ -184,6 +185,7 @@ export const toDate = (env: CompileEnv, value: Lowered): Lowered => {
     case "boolean":
     case "json":
     case "array":
+    case "tuple":
     case "interval":
     case "unknown":
     default: {
@@ -286,6 +288,7 @@ export const toDateTime = (
     case "boolean":
     case "json":
     case "array":
+    case "tuple":
     case "interval":
     case "unknown":
     default: {

@@ -102,6 +102,7 @@ export const toFloat = (value: Lowered): Lowered => {
     case "date":
     case "json":
     case "array":
+    case "tuple":
     case "interval":
     case "unknown":
     default: {
@@ -141,6 +142,7 @@ export const toInt = (value: Lowered): Lowered => {
     case "date":
     case "json":
     case "array":
+    case "tuple":
     case "interval":
     case "unknown":
     default: {

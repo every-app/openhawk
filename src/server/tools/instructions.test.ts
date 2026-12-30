@@ -83,7 +83,7 @@ it("describes the HawkQL events schema with examples it compiles", async () => {
     "SELECT event, count() AS total FROM events WHERE timestamp > now() - INTERVAL 7 DAY GROUP BY event ORDER BY total DESC LIMIT 10",
     "SELECT properties.$current_url, properties.$set.email, properties['my-key'] FROM events WHERE timestamp > now() - INTERVAL 7 DAY",
     "SELECT count(DISTINCT person_id), uniq(distinct_id) FROM events WHERE timestamp > now() - INTERVAL 7 DAY",
-    "SELECT toDate(timestamp) AS day, toStartOfHour(timestamp) AS hour, toStartOfWeek(timestamp), toStartOfMonth(timestamp), countIf(event = 'x'), sum(1), avg(1), min(timestamp), max(timestamp), argMax(event, timestamp) FROM events WHERE timestamp > now() - INTERVAL 7 DAY GROUP BY day, hour, toStartOfDay(timestamp)",
+    "SELECT toDate(timestamp) AS day, toStartOfHour(timestamp) AS hour, toStartOfWeek(timestamp), toStartOfMonth(timestamp), countIf(event = 'x'), sum(1), avg(1), min(timestamp), max(timestamp), argMax(event, timestamp), groupArray(tuple(event, timestamp)) FROM events WHERE timestamp > now() - INTERVAL 7 DAY GROUP BY day, hour, toStartOfDay(timestamp)",
     "SELECT if(event = 'a', 1, 0), multiIf(event = 'a', 1, 2), coalesce(event, ''), lower(event), concat(event, '!') FROM events WHERE timestamp > now() - INTERVAL 7 DAY",
     "SELECT created_at, $session_id, $window_id, $group_0 FROM events WHERE timestamp > now() - INTERVAL 7 DAY",
   ]) {

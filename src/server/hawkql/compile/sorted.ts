@@ -19,6 +19,7 @@ import type { Level, Levels } from "./guards.ts";
 import { hiddenColumns, rowHidden } from "./hidden.ts";
 import { outputPrefix } from "./output-names.ts";
 import type { Lowered } from "./types.ts";
+import { holdsTuple } from "./types.ts";
 
 export interface SortKey extends Omit<OrderExpr, "expr"> {
   readonly value: Sortable;
@@ -139,11 +140,11 @@ const unionKeys = (
         label === expr.chain[0],
     );
     const [only] = matches;
-    return matches.length === 1 && only !== undefined
+    return matches.length === 1 && only !== undefined && !holdsTuple(only.ty)
       ? { name: only.internal, ty: only.ty, direction, nulls }
       : fail(
           "unsupported_syntax",
-          "ORDER BY after UNION ALL must name an output column.",
+          "ORDER BY after UNION ALL must name an output column that isn't a tuple.",
         );
   });
 

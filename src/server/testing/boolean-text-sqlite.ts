@@ -105,9 +105,31 @@ const isBoolean = (whole: string, sql: string): boolean => {
   return outside(sql, (rest) => COMPARES.test(rest)) !== -1;
 };
 
+const VARCHAR = " AS VARCHAR";
+
+const comparisonsAsWords = (sql: string): string => {
+  let out = sql;
+  for (let at = out.lastIndexOf("CAST("); at >= 0;) {
+    const end = closing(out, at + 4);
+    const inner = out.slice(at + 5, end - 1);
+    const value = inner.slice(0, -VARCHAR.length);
+    if (
+      inner.endsWith(VARCHAR) &&
+      !COLUMN.test(value) &&
+      isBoolean(out, value)
+    ) {
+      out = `${out.slice(0, at)}(CASE ${value} WHEN 1 THEN 'true' WHEN 0 THEN 'false' END)${out.slice(end)}`;
+    }
+    at = at === 0 ? -1 : out.lastIndexOf("CAST(", at - 1);
+  }
+  return out;
+};
+
 export const booleansAsWords = (sql: string): string =>
-  sql.replaceAll(CAST_COLUMN, (cast: string, column: string) =>
-    isBoolean(sql, column)
-      ? `(CASE ${column} WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE ${cast} END)`
-      : cast,
+  comparisonsAsWords(sql).replaceAll(
+    CAST_COLUMN,
+    (cast: string, column: string) =>
+      isBoolean(sql, column)
+        ? `(CASE ${column} WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE ${cast} END)`
+        : cast,
   );

@@ -57,6 +57,8 @@ import {
 } from "./sorted.ts";
 import type { SortKey } from "./sorted.ts";
 import { conditionIn } from "./spec.ts";
+import { checkTupleSize, countTuple } from "./tuple-size.ts";
+import { sortable } from "./tuples.ts";
 import type { Lowered } from "./types.ts";
 import { unify } from "./types.ts";
 import { readsTotal } from "./without-repeats.ts";
@@ -162,7 +164,7 @@ const lowerSelect = (
     }
     values.push(value);
     unnamed.push({
-      ty: value.ty,
+      ty: countTuple(state, value.ty),
       ...namesOf(column, value, state.env.timezone),
       ...(value.property === undefined ? {} : { property: true }),
       ...(value.cteProperty === true ? { cteProperty: true } : {}),
@@ -206,7 +208,7 @@ const lowerSelect = (
   const written: SortKey[] = [];
   for (const item of select.orderBy) {
     const value = noInSubquery(
-      atPosition("ORDER BY", item.expr, lower(item.expr), values),
+      sortable(atPosition("ORDER BY", item.expr, lower(item.expr), values)),
       "ORDER BY",
     );
     orderValues.push(value);
@@ -373,7 +375,7 @@ const lowerUnion = (
           `UNION ALL column ${index + 1} has different types; wrap it in toString() in every SELECT.`,
         );
       }
-      type = joined;
+      type = checkTupleSize(joined);
     }
     columns.push({ ...column, ty: type, fromTotal: readsTotal(members) });
   }

@@ -9,6 +9,7 @@ export type Base =
   | "date"
   | "json"
   | "array"
+  | "tuple"
   | "interval"
   | "null"
   | "unknown";
@@ -18,6 +19,7 @@ export interface Ty {
   readonly base: Base;
   readonly nullable: boolean;
   readonly item?: Ty;
+  readonly items?: readonly Ty[];
   readonly maybeNaN?: boolean;
   readonly zone?: string;
   readonly shownNullable?: boolean;
@@ -126,8 +128,28 @@ export const booleanAsInteger = (value: Lowered): Lowered =>
       }
     : value;
 
-export const isNullConstant = (value: Lowered): boolean =>
+export const isNullConstant = (value: Pick<Lowered, "sql">): boolean =>
   value.sql.kind === "constant" && value.sql.value === null;
+
+export const holdsTuple = ({ base, item }: Ty): boolean =>
+  base === "tuple" || item?.base === "tuple";
+
+type Unify = (left: Ty, right: Ty) => Ty | undefined;
+
+const unifiedTuples = (left: Ty, right: Ty, unifyItem: Unify) => {
+  const [ours = [], theirs = []] = [left.items, right.items];
+  const items = ours.flatMap((item, index) => {
+    const other = theirs[index];
+    const both = other === undefined ? undefined : unifyItem(item, other);
+    const kept = [item, other].every(
+      (each) => each?.base === "null" || each?.base === both?.base,
+    );
+    return both === undefined || !kept ? [] : [both];
+  });
+  return items.length === ours.length && items.length === theirs.length
+    ? { ...left, nullable: left.nullable || right.nullable, items }
+    : undefined;
+};
 
 const unified = (left: Ty, right: Ty): Ty | undefined => {
   const nullable = left.nullable || right.nullable;
@@ -168,8 +190,15 @@ const unified = (left: Ty, right: Ty): Ty | undefined => {
 const isEventUuid = (type: Ty): boolean =>
   type.eventUuid === true || type.base === "null";
 
-const unifiedValues = (left: Ty, right: Ty): Ty | undefined => {
-  const type = unified(left, right);
+const unifiedValues = (
+  left: Ty,
+  right: Ty,
+  unifyItem: Unify,
+): Ty | undefined => {
+  const type =
+    left.base === "tuple" && right.base === "tuple"
+      ? unifiedTuples(left, right, unifyItem)
+      : unified(left, right);
   if (type === undefined) {
     return undefined;
   }
@@ -187,21 +216,25 @@ const unifiedValues = (left: Ty, right: Ty): Ty | undefined => {
   };
 };
 
-const unifiedArrays = (left: Ty, right: Ty): Ty | undefined => {
+const unifiedArrays = (
+  left: Ty,
+  right: Ty,
+  unifyItem: Unify,
+): Ty | undefined => {
   if (left.item === undefined || right.item === undefined) {
     return left.item === undefined ? right : left;
   }
   const item =
     left.item.base === right.item.base
-      ? unifiedValues(left.item, right.item)
+      ? unifyItem(left.item, right.item)
       : undefined;
   return item === undefined ? undefined : { ...left, item };
 };
 
 export const unify = (left: Ty, right: Ty): Ty | undefined =>
   left.base === "array" && right.base === "array"
-    ? unifiedArrays(left, right)
-    : unifiedValues(left, right);
+    ? unifiedArrays(left, right, unify)
+    : unifiedValues(left, right, unify);
 
 export const CAST_TARGETS: ReadonlyMap<string, Base> = new Map<string, Base>([
   ["int", "integer"],

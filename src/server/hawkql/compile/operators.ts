@@ -341,6 +341,7 @@ export const lowerCast = (
       break;
     }
     case "array":
+    case "tuple":
     case "interval":
     case "json":
     case "null":

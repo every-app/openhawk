@@ -2,16 +2,10 @@ import type { Expr, OrderExpr, Select, SelectQuery } from "../ast.ts";
 import { printExpr } from "../printer.ts";
 import { withoutNaN } from "./compare.ts";
 import type { CompileEnv, CompileState, Column } from "./context.ts";
-import { call, cast, coalesce, constant, fail, fresh } from "./context.ts";
-import type { PackBase, PackPlan, PackSort } from "./pack-plan.ts";
-import {
-  ELEMENT_SEPARATOR,
-  FIELD_SEPARATOR,
-  LIST_MARKS,
-  NULL_FIELD,
-  PACK_BUCKETS,
-  PACKED_TIMES,
-} from "./pack-plan.ts";
+import { call, coalesce, constant, fail, fresh } from "./context.ts";
+import { joinedFields, packBaseOf, packedField } from "./pack-field.ts";
+import type { PackPlan, PackSort } from "./pack-plan.ts";
+import { ELEMENT_SEPARATOR, PACK_BUCKETS } from "./pack-plan.ts";
 import { statementRangeOf } from "./reference-range.ts";
 import type { LoweredQuery } from "./relations.ts";
 import type { Compiled } from "./statement.ts";
@@ -21,32 +15,10 @@ import {
   personColumnsOf,
   printStatement,
 } from "./statement.ts";
-import type { Ty } from "./types.ts";
 import { ty } from "./types.ts";
 
 export type { PackBase, PackPlan, PackSort } from "./pack-plan.ts";
 export { ELEMENT_SEPARATOR, FIELD_SEPARATOR, NULL_FIELD } from "./pack-plan.ts";
-
-const PACKABLE: ReadonlySet<string> = new Set([
-  "string",
-  "integer",
-  "float",
-  "boolean",
-  "datetime",
-  "date",
-  "array",
-]);
-
-const isPackBase = (base: string): base is PackBase => PACKABLE.has(base);
-
-const packBaseOf = ({ base, item }: Ty): PackBase | undefined => {
-  if (base === "json") {
-    return "string";
-  }
-  return isPackBase(base) && (base !== "array" || item?.base === "string")
-    ? base
-    : undefined;
-};
 
 const ref = (relation: string, name: string): Expr => ({
   kind: "columnRef",
@@ -54,32 +26,10 @@ const ref = (relation: string, name: string): Expr => ({
   name,
 });
 
-const packed = (value: Expr, base: PackBase): Expr => {
-  if (base === "array") {
-    const list = call(
-      "concat",
-      cast(coalesce(call("array_length", value), constant(0n)), "VARCHAR"),
-      constant(FIELD_SEPARATOR),
-      ...LIST_MARKS.map((mark) => call("array_text", value, constant(mark))),
-    );
-    return call("encode", list, constant("hex"));
-  }
-  const time = PACKED_TIMES[base];
-  if (base !== "string" && time === undefined) {
-    return cast(value, "VARCHAR");
-  }
-  const text =
-    time === undefined ? value : call("format_time", value, constant(time));
-  return call("encode", text, constant("hex"));
-};
-
-const field = (value: Expr, base: PackBase): Expr =>
-  coalesce(packed(value, base), constant(NULL_FIELD));
-
 export const tooManyRows = ({ engine }: CompileEnv) =>
   fail(
     "limit_too_large",
-    `Results over ${engine.maxRows} rows need a single SELECT of text, number, date or boolean columns or lists of text, ordered by output column names if at all; otherwise use LIMIT ${engine.maxRows} or less.`,
+    `Results over ${engine.maxRows} rows need a single SELECT of text, number, date, boolean or tuple columns or lists of text or tuples, ordered by output column names if at all; otherwise use LIMIT ${engine.maxRows} or less.`,
   );
 
 const columnNamed = (
@@ -162,16 +112,13 @@ export const packStatement = (
   const elements = fresh(state, "t");
   const parts = [
     ...lowered.columns.map((column, index) =>
-      field(ref(rows, column.internal), bases[index] ?? "string"),
+      packedField(ref(rows, column.internal), bases[index] ?? "string"),
     ),
-    ...["_p0", "_p1", "_n"].map((name) => field(ref(rows, name), "integer")),
+    ...["_p0", "_p1", "_n"].map((name) =>
+      packedField(ref(rows, name), "integer"),
+    ),
   ];
-  const element = call(
-    "concat",
-    ...parts.flatMap((part, index) =>
-      index === 0 ? [part] : [constant(FIELD_SEPARATOR), part],
-    ),
-  );
+  const element = joinedFields(parts);
   const middle: Select = {
     kind: "select",
     ctes: [],

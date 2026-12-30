@@ -14,6 +14,7 @@ import type { Lowering } from "./lower-expr.ts";
 import { sourceOrder } from "./sorted.ts";
 import type { Recur, Spec } from "./spec.ts";
 import { caseWhen, need, text } from "./spec.ts";
+import { checkTupleSize } from "./tuple-size.ts";
 import type { Base, Lowered, Ty } from "./types.ts";
 import { arrayTy, isNumeric, lowered, ty, unify } from "./types.ts";
 
@@ -24,6 +25,7 @@ const ELEMENTS: ReadonlySet<Base> = new Set([
   "boolean",
   "datetime",
   "date",
+  "tuple",
 ]);
 
 export const isArray = (value: Lowered): boolean => value.ty.base === "array";
@@ -125,7 +127,7 @@ const collect =
         most === undefined
           ? all
           : slice(all, 1n, wholeConstant(name, "length", most)),
-        arrayTy(item),
+        checkTupleSize(arrayTy(item)),
         args,
       ),
       aggregate: true,

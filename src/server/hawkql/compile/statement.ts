@@ -70,6 +70,7 @@ export const lowerStatement = (
     ]),
     sessionWindows: new WeakMap(),
     counter: 0,
+    tupleValues: 0,
     personKeyRelations: new Set(),
     personIds: new Set(),
     physical: new Set(),

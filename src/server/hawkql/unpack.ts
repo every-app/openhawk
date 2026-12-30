@@ -1,11 +1,13 @@
 import { Effect } from "effect";
 
+import { packBaseOf } from "./compile/pack-field.ts";
 import type { PackBase, PackPlan, PackSort } from "./compile/pack.ts";
 import {
   ELEMENT_SEPARATOR,
   FIELD_SEPARATOR,
   NULL_FIELD,
 } from "./compile/pack.ts";
+import type { Ty } from "./compile/types.ts";
 import { HawkQLError } from "./errors.ts";
 
 export const PACK_CAPS = {
@@ -123,6 +125,21 @@ const decodeField = (field: string, base: PackBase): Cell => {
       return malformed();
     }
   }
+};
+
+const finite = (cell: Cell): Cell =>
+  typeof cell === "number" && !Number.isFinite(cell) ? null : cell;
+
+export const unpackTuple = (
+  { items = [] }: Ty,
+  packed: string,
+): readonly Cell[] => {
+  const fields = packed.split(FIELD_SEPARATOR);
+  return fields.length === items.length
+    ? items.map((item, index) =>
+        finite(decodeField(fields[index] ?? "", packBaseOf(item) ?? "string")),
+      )
+    : malformed();
 };
 
 const checkScope = (projectId: number, fields: readonly string[]) => {
@@ -281,11 +298,7 @@ const unpackSync = (
   return rows
     .toSorted(compareBy(plan, [...plan.order, ...all]))
     .slice(plan.offset, plan.offset + plan.limit)
-    .map((row) =>
-      row.map((cell) =>
-        typeof cell === "number" && !Number.isFinite(cell) ? null : cell,
-      ),
-    );
+    .map((row) => row.map((cell) => finite(cell)));
 };
 
 export const unpack = (

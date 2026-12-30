@@ -12,6 +12,10 @@ export const resultType = (type: Ty, timezone: string): string => {
   if (base === "array") {
     return `Array(${type.item === undefined ? "Nothing" : resultType(type.item, timezone)})`;
   }
+  if (base === "tuple") {
+    const name = `Tuple(${(type.items ?? []).map((item) => resultType(item, timezone)).join(", ")})`;
+    return type.nullable ? `Nullable(${name})` : name;
+  }
   let name = NAMES.get(base) ?? (type.eventUuid === true ? "UUID" : "String");
   if (base === "datetime") {
     const zone =
