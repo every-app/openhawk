@@ -1,8 +1,8 @@
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Option, Schema } from "effect";
 import { SqlSchema } from "effect/sql";
 
 import { Sql } from "../db/pg.ts";
-import { objectKeysOf, Purge, StoredKeys } from "./purge.ts";
+import { LastDeletion, objectKeysOf, Purge, StoredKeys } from "./purge.ts";
 
 const IdRow = Schema.Struct({ id: Schema.FiniteFromString });
 const ExpiringSet = Schema.Struct({ id: Schema.String, ...StoredKeys.fields });
@@ -41,6 +41,17 @@ export const PurgePg = Layer.effect(
           select ${newerVersion} as outdated
         `,
         (rows) => rows[0]?.outdated ?? true,
+      ),
+      lastDeletion: Effect.map(
+        SqlSchema.findAll({
+          Request: Schema.Void,
+          Result: LastDeletion,
+          execute: () => sql`select max(deleted) as at from (
+              select max(cutoff_received_at) as deleted from basin_erasure
+              union all select max(profiles_through) from basin_erasure
+              union all select max(deleted_at) from basin_retention) as deletions`,
+        })(),
+        ([row]) => Option.fromNullishOr(row?.at),
       ),
       projects: Effect.map(
         SqlSchema.findAll({

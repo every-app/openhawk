@@ -7,9 +7,11 @@ import type {
   Resolver,
   TableMetadata,
 } from "../../cloud/lake/iceberg.ts";
-import type { Compaction } from "./lake-upkeep.ts";
+import type { Compaction, Expiration } from "./lake-upkeep.ts";
 
 export type StagedUpdate = Awaited<ReturnType<typeof buildSnapshotUpdate>>;
+
+export type TableCommit = Pick<StagedUpdate, "requirements" | "updates">;
 
 export class CommitConflict extends Data.TaggedError("CommitConflict")<{
   readonly cause: unknown;
@@ -27,13 +29,17 @@ export interface FileUpload {
   readonly abort: Effect.Effect<void>;
 }
 
-export interface EventLake {
+export interface ExpiringTable {
   readonly resolver: Resolver;
   readonly load: Effect.Effect<TableMetadata, LakeTableError>;
-  readonly merging: Effect.Effect<Compaction | undefined>;
+  readonly expiration: Effect.Effect<Expiration | undefined>;
   readonly commit: (
-    staged: StagedUpdate,
+    staged: TableCommit,
   ) => Effect.Effect<void, LakeTableError | CommitConflict>;
+}
+
+export interface EventLake extends ExpiringTable {
+  readonly merging: Effect.Effect<Compaction | undefined>;
   readonly read: (
     path: string,
     offset: number,

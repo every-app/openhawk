@@ -1,7 +1,8 @@
 import { Context, Schema } from "effect";
-import type { Effect } from "effect";
+import type { DateTime, Effect, Option } from "effect";
 
 import type { QueryFailure } from "../db/failure.ts";
+import { Timestamp } from "../server/api/row-schemas.ts";
 
 export const PROJECT_TABLES = [
   "dashboard_tiles",
@@ -35,6 +36,8 @@ export const PROJECT_TABLES = [
   "property_types",
 ] as const;
 
+export const LastDeletion = Schema.Struct({ at: Schema.NullOr(Timestamp) });
+
 export const StoredKeys = Schema.Struct({
   storageKey: Schema.String,
   pendingKey: Schema.NullOr(Schema.String),
@@ -54,6 +57,7 @@ export class Purge extends Context.Service<
   Purge,
   {
     readonly outdated: Answer<boolean>;
+    readonly lastDeletion: Answer<Option.Option<DateTime.Utc>>;
     readonly projects: Answer<readonly number[]>;
     readonly deleting: (landingMs: number) => Answer<readonly number[]>;
     readonly symbolSets: (

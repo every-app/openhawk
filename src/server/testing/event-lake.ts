@@ -12,7 +12,7 @@ import sinkTable from "../../cloud/lake/fixtures/events-table.probed.json" with 
 import type { Resolver, TableMetadata } from "../../cloud/lake/iceberg.ts";
 import { LakeTableError } from "../../cloud/lake/iceberg.ts";
 import { CommitConflict } from "../storage/event-files.ts";
-import type { EventLake, StagedUpdate } from "../storage/event-files.ts";
+import type { EventLake, TableCommit } from "../storage/event-files.ts";
 import { liveFiles } from "../storage/event-swap.ts";
 import { writableResolver } from "../storage/identity-build.ts";
 import type { WritableBucket } from "../storage/identity-build.ts";
@@ -95,7 +95,7 @@ export const recordOf = (event: SentEvent, index: number) => ({
   request_index: BigInt(index),
 });
 
-const filesEverListed = (metadata: TableMetadata, resolver: Resolver) =>
+export const filesEverListed = (metadata: TableMetadata, resolver: Resolver) =>
   Effect.map(
     Effect.forEach(metadata.snapshots ?? [], (snapshot) =>
       liveFiles(
@@ -159,7 +159,7 @@ export const eventLake = () => {
       });
     },
   };
-  const land = ({ requirements, updates }: StagedUpdate) =>
+  const land = ({ requirements, updates }: TableCommit) =>
     Effect.try({
       try: () => {
         checkRequirements(metadata, requirements);
@@ -186,6 +186,7 @@ export const eventLake = () => {
         return answer;
       }),
     ),
+    expiration: Effect.undefined,
     merging: Effect.suspend(() => merging),
     commit: (staged) =>
       counted(

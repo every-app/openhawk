@@ -8,10 +8,12 @@ import {
   Result,
 } from "effect";
 
+import type { LakeTableError } from "../cloud/lake/iceberg.ts";
 import { databaseLayer } from "../db/database.ts";
 import type { Database, DatabaseEnv, DatabaseLayer } from "../db/database.ts";
 import { WebCryptoLayer } from "./lib/crypto.ts";
 import { warnWhenNearlyFull } from "./storage/d1-size.ts";
+import type { ExpiringTable } from "./storage/event-files.ts";
 import { FoldResult, FoldRunner } from "./storage/fold-runner.ts";
 import { IDENTITY_NAMESPACE } from "./storage/identity-build.ts";
 import {
@@ -22,6 +24,7 @@ import type { LakeSeqQuery } from "./storage/identity-log.ts";
 import { runIdentityPublisher } from "./storage/identity-publisher.ts";
 import type { IdentityWriter, PurgeSummary } from "./storage/project-purge.ts";
 import { purgeDeletedProjects } from "./storage/project-purge.ts";
+import { cleanQuietIdentity } from "./storage/quiet-cleanup.ts";
 import type { RetentionSummary } from "./storage/retention.ts";
 import { enforceRetention } from "./storage/retention.ts";
 
@@ -50,6 +53,7 @@ interface Identities {
 
 interface Housekeeping<Requirements> {
   readonly identityBuilds: IdentityWriter;
+  readonly identityTable: Effect.Effect<ExpiringTable, LakeTableError>;
   readonly maintainEvents: (
     database: Database,
   ) => Effect.Effect<{ readonly behind: boolean }, never, Requirements>;
@@ -191,7 +195,7 @@ export const runProcessing = (
 export const runHousekeeping = <Requirements>(
   at: Date,
   env: DatabaseEnv,
-  { identityBuilds, maintainEvents }: Housekeeping<Requirements>,
+  { identityBuilds, identityTable, maintainEvents }: Housekeeping<Requirements>,
 ) =>
   Effect.gen(function* () {
     const database = databaseLayer(env);
@@ -204,10 +208,13 @@ export const runHousekeeping = <Requirements>(
     }
     return yield* withDatabase(
       database.success,
-      Effect.asVoid(
-        runScheduled(
-          enforceRetention(at, undefined, behind),
-          purgeDeletedProjects(undefined, identityBuilds),
+      Effect.andThen(
+        cleanQuietIdentity(identityTable, at),
+        Effect.asVoid(
+          runScheduled(
+            enforceRetention(at, undefined, behind),
+            purgeDeletedProjects(undefined, identityBuilds),
+          ),
         ),
       ),
     );

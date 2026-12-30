@@ -10,11 +10,16 @@ import { adminLayer } from "../testing/admin-database.ts";
 import { event, pages, position, resetFold } from "../testing/fold-pages.ts";
 import type { FoldLag } from "./fold-lag.ts";
 import { readFoldLag } from "./fold-lag.ts";
+import { EXPIRATION_GUARD, transition } from "./lake-maintenance.ts";
 
 const HOUR = 3_600_000;
 
 const lakeWith = (
-  snapshots: readonly { readonly id: number; readonly hoursAgo: number }[],
+  snapshots: readonly {
+    readonly id: number;
+    readonly hoursAgo: number;
+    readonly isEmpty?: true;
+  }[],
 ): TableMetadata => {
   const now = Date.now();
   return {
@@ -32,7 +37,7 @@ const lakeWith = (
     "default-sort-order-id": 0,
     "table-uuid": "fold-page",
     "current-snapshot-id": snapshots.at(-1)?.id ?? -1,
-    snapshots: snapshots.map(({ id, hoursAgo }) => ({
+    snapshots: snapshots.map(({ id, hoursAgo, isEmpty }) => ({
       "snapshot-id": id,
       ...(id === 1 ? {} : { "parent-snapshot-id": id - 1 }),
       "sequence-number": id,
@@ -40,8 +45,8 @@ const lakeWith = (
       "manifest-list": `manifest-${id}`,
       summary: {
         operation: "append",
-        "added-records": "1",
-        "added-data-files": "1",
+        "added-records": isEmpty ? "0" : "1",
+        "added-data-files": isEmpty ? "0" : "1",
       },
     })),
   };
@@ -85,6 +90,22 @@ layer(Layer.merge(adminLayer, WebCryptoLayer), { excludeTestServices: true })(
             oldestInLane: Duration.zero,
           });
         }),
+    );
+
+    it.effect("counts snapshots without events, so that none expires", () =>
+      Effect.gen(function* () {
+        const sql = yield* PgClient.PgClient;
+        yield* resetFold(sql);
+        yield* pages(sql)([event(1, "click", "alice")]);
+        const stopped = lakeWith([
+          { id: 1, hoursAgo: 340 },
+          { id: 2, hoursAgo: 170, isEmpty: true },
+          { id: 3, hoursAgo: 160, isEmpty: true },
+        ]);
+        const lag = yield* readFoldLag(Effect.succeed(stopped));
+        expect(hoursOf(lag)).toBeCloseTo(170, 2);
+        expect(transition(lag, EXPIRATION_GUARD)).toBe("held");
+      }),
     );
 
     it.effect("is read for the slowest lane too", () =>

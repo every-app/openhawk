@@ -2,6 +2,7 @@ import { expect } from "@effect/vitest";
 import { Effect } from "effect";
 
 import { EventErasure, FileStates } from "../../event-erasure/event-erasure.ts";
+import type { FoldStatus } from "../../fold/fold.ts";
 import type { Purge } from "../../purge/purge.ts";
 import type { TestDatabase } from "../testing/databases.ts";
 import { onEachDatabase, portableSql } from "../testing/databases.ts";
@@ -64,7 +65,7 @@ onEachDatabase("erasing without losing an event", (it) => {
       yield* lake.append(rows);
       yield* deletePerson();
       const context = yield* Effect.context<
-        TestDatabase | EventErasure | Purge
+        TestDatabase | EventErasure | FoldStatus | Purge
       >();
       lake.beforeNextUploaded(
         step(lake).pipe(

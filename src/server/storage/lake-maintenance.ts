@@ -12,11 +12,11 @@ import type {
 import { PLACE_NAMES } from "./lake-upkeep.ts";
 
 const COMPACTED: Compaction = { on: true, targetMb: 128 };
-const EXPIRING: Expiration = {
+export const EXPIRING = {
   on: true,
   olderThan: Duration.days(7),
   keepLast: 1,
-};
+} satisfies Expiration;
 const HELD: Expiration = { ...EXPIRING, on: false };
 const IDENTITY_COMPACTION: Compaction = { on: false };
 const IDENTITY_EXPIRATION: Expiration = {
@@ -116,7 +116,7 @@ const expiresAs = (config: UpkeepConfig | undefined, wanted: Expiration) =>
 const decisionIn = (config: UpkeepConfig | undefined): Decision =>
   expiresAs(config, EXPIRING) ? "expiring" : "held";
 
-const transition = (
+export const transition = (
   lag: FoldLag,
   guard: ExpirationGuard,
 ): Decision | "unchanged" => {

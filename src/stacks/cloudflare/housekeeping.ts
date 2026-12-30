@@ -8,6 +8,7 @@ import {
 } from "../../server/storage/lake-housekeeping.ts";
 import { LakeUpkeep } from "../../server/storage/lake-upkeep.ts";
 import type { RunEnded } from "../../server/storage/single-run.ts";
+import { r2IdentityTable } from "./expiring-table.ts";
 import { configuredLake } from "./lake.ts";
 import { jobServices } from "./services.ts";
 
@@ -22,16 +23,13 @@ export const housekeepLake = (
       return;
     }
     const services = yield* Layer.build(jobServices(env, lake.value));
+    const upkeep = whileRunning(
+      Context.get(services, LakeUpkeep),
+      stillRunning,
+    );
     yield* runHousekeeping(at, env, {
       identityBuilds: Context.get(services, EventTables).identityBuilds,
+      identityTable: r2IdentityTable(lake.value, upkeep),
       maintainEvents: maintainLakeInHousekeeping,
-    }).pipe(
-      Effect.provideContext(
-        Context.add(
-          services,
-          LakeUpkeep,
-          whileRunning(Context.get(services, LakeUpkeep), stillRunning),
-        ),
-      ),
-    );
+    }).pipe(Effect.provideContext(Context.add(services, LakeUpkeep, upkeep)));
   }).pipe(Effect.scoped);
