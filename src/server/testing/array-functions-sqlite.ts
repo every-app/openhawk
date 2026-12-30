@@ -35,7 +35,7 @@ const mapped =
 
 export const registerArrayFunctions = (db: DatabaseSync): void => {
   db.function("make_array", { varargs: true }, (...items: SqlValue[]) =>
-    JSON.stringify(items.map((item) => plain(item))),
+    JSON.stringify(items.map((item) => (item === null ? null : plain(item)))),
   );
   db.function("string_to_array", (value, separator) => {
     if (value === null) {

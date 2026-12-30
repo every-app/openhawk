@@ -2,7 +2,17 @@ import type { Node } from "../ast-walk.ts";
 import { children } from "../ast-walk.ts";
 import type { Call, Expr, Relation, Select, SelectQuery } from "../ast.ts";
 import { tooComplex } from "../errors.ts";
-import { and, binary, call, constant, fail, fresh, isNull } from "./context.ts";
+import { isArray } from "./arrays.ts";
+import {
+  and,
+  binary,
+  call,
+  coalesce,
+  constant,
+  fail,
+  fresh,
+  isNull,
+} from "./context.ts";
 import { checkExpanded, MAX_NODES, printChecked } from "./expanded.ts";
 import { columnGuard } from "./guard.ts";
 import type { Lowering } from "./lower-expr.ts";
@@ -15,7 +25,11 @@ const DIGITS = 10;
 const MAX_ARRAY_JOIN = DIGITS * DIGITS;
 
 export interface ArrayJoinSlot {
-  joined?: { readonly alias: string; readonly array: Expr };
+  joined?: {
+    readonly alias: string;
+    readonly array: Expr;
+    readonly knownLength?: number;
+  };
   nodes?: number;
 }
 
@@ -34,7 +48,9 @@ const callsArrayJoin = (select: Select): boolean => {
     if (isArrayJoin(node)) {
       return true;
     }
-    if (node.kind !== "subquery" && node.kind !== "in") {
+    if (node.kind === "in") {
+      stack.push(node.expr, ...("kind" in node.list ? [] : node.list));
+    } else if (node.kind !== "subquery") {
       stack.push(...children(node));
     }
   }
@@ -95,6 +111,27 @@ const series = (): SelectQuery => ({
   orderBy: [],
 });
 
+const arrayLimit = (array: Expr, knownLength: number | undefined): Expr => {
+  if (knownLength === undefined) {
+    const length = call("array_length", array);
+    return {
+      kind: "case",
+      whens: [
+        {
+          condition: binary(">", length, constant(BigInt(MAX_ARRAY_JOIN))),
+          result: columnGuard(
+            `HawkQL arrayJoin() takes arrays of at most ${MAX_ARRAY_JOIN} elements; this query reads a longer one`,
+            length,
+            "BIGINT",
+          ),
+        },
+      ],
+      otherwise: length,
+    };
+  }
+  return constant(BigInt(knownLength));
+};
+
 export const withArrayJoin = (
   slot: ArrayJoinSlot | undefined,
   from: Relation | undefined,
@@ -110,27 +147,12 @@ export const withArrayJoin = (
   if (slot.joined === undefined) {
     throw new Error("arrayJoin() was found but never lowered");
   }
-  const { alias, array } = slot.joined;
+  const { alias, array, knownLength } = slot.joined;
   const right: Relation = { kind: "subqueryRelation", query: series(), alias };
-  const length = call("array_length", array);
-  const guard: Expr = {
-    kind: "case",
-    whens: [
-      {
-        condition: binary(">", length, constant(BigInt(MAX_ARRAY_JOIN))),
-        result: columnGuard(
-          `HawkQL arrayJoin() takes arrays of at most ${MAX_ARRAY_JOIN} elements; this query reads a longer one`,
-          length,
-          "BIGINT",
-        ),
-      },
-    ],
-    otherwise: length,
-  };
   const kept = binary(
     "<=",
     { kind: "columnRef", relation: alias, name: "k" },
-    guard,
+    arrayLimit(array, knownLength),
   );
   return {
     relation:
@@ -151,50 +173,17 @@ const textKeys = (keys: readonly Lowered[]): Expr[] =>
         ),
   );
 
-export const lowerArrayJoin = (
+const registerArrayJoin = (
   lowering: Lowering,
+  slot: ArrayJoinSlot,
   node: Call,
-  recur: Recur,
-): Lowered => {
-  const slot = lowering.scope.arrayJoin;
-  const [inner, ...extra] = node.args;
-  if (
-    inner?.kind !== "call" ||
-    inner.name !== "JSONExtractArrayRaw" ||
-    inner.args.length === 0 ||
-    extra.length > 0
-  ) {
-    return fail(
-      "unsupported_syntax",
-      "arrayJoin() takes one JSONExtractArrayRaw(…) argument.",
-      node.position,
-    );
-  }
-  if (slot === undefined) {
-    return fail(
-      "unsupported_syntax",
-      "arrayJoin() is only supported in a SELECT's own columns and clauses.",
-      node.position,
-    );
-  }
-  const [source, ...keys] = firstStored(inner.args).map((arg) => recur(arg));
-  if (source === undefined) {
-    return fail("wrong_arity", "JSONExtractArrayRaw() takes a JSON value.");
-  }
-  if (source.ty.base !== "string" && source.ty.base !== "json") {
-    return fail("type_mismatch", "JSONExtractArrayRaw() takes JSON text.");
-  }
-  if (source.aggregate || source.window) {
-    return fail(
-      "unsupported_syntax",
-      "arrayJoin() over an aggregate isn't supported; aggregate in a subquery and call arrayJoin() outside it.",
-      node.position,
-    );
-  }
-  const array = call("json_array", source.sql, ...textKeys(keys));
+  array: Expr,
+  knownLength?: number,
+) => {
   const joined = slot.joined ?? {
     alias: fresh(lowering.state, "t"),
     array,
+    ...(knownLength === undefined ? {} : { knownLength }),
   };
   const { engine } = lowering.state.env;
   slot.nodes = (slot.nodes ?? 0) + checkExpanded(array, engine);
@@ -209,16 +198,124 @@ export const lowerArrayJoin = (
     );
   }
   slot.joined = joined;
+  return joined;
+};
+
+const constantLength = (array: Expr): number | undefined => {
+  if (array.kind === "array") {
+    return array.items.length;
+  }
+  const [separator, text] =
+    array.kind === "call" && array.name === "splitByChar" ? array.args : [];
+  return separator?.kind === "constant" &&
+    typeof separator.value === "string" &&
+    text?.kind === "constant" &&
+    typeof text.value === "string"
+    ? text.value.split(separator.value).length
+    : undefined;
+};
+
+export const lowerArrayJoin = (
+  lowering: Lowering,
+  node: Call,
+  recur: Recur,
+): Lowered => {
+  const slot = lowering.scope.arrayJoin;
+  const [inner, ...extra] = node.args;
+  if (inner === undefined || extra.length > 0) {
+    return fail(
+      "unsupported_syntax",
+      "arrayJoin() takes one array or JSONExtractArrayRaw(…) argument.",
+      node.position,
+    );
+  }
+  if (slot === undefined) {
+    return fail(
+      "unsupported_syntax",
+      "arrayJoin() is only supported in a SELECT's own columns and clauses.",
+      node.position,
+    );
+  }
+  if (inner.kind === "call" && inner.name === "JSONExtractArrayRaw") {
+    if (inner.args.length === 0) {
+      return fail(
+        "unsupported_syntax",
+        "arrayJoin() takes one array or JSONExtractArrayRaw(…) argument.",
+        node.position,
+      );
+    }
+    const [source, ...keys] = firstStored(inner.args).map((arg) => recur(arg));
+    if (source === undefined) {
+      return fail("wrong_arity", "JSONExtractArrayRaw() takes a JSON value.");
+    }
+    if (source.ty.base !== "string" && source.ty.base !== "json") {
+      return fail("type_mismatch", "JSONExtractArrayRaw() takes JSON text.");
+    }
+    if (source.aggregate || source.window) {
+      return fail(
+        "unsupported_syntax",
+        "arrayJoin() over an aggregate isn't supported; aggregate in a subquery and call arrayJoin() outside it.",
+        node.position,
+      );
+    }
+    const array = call("json_array", source.sql, ...textKeys(keys));
+    const joined = registerArrayJoin(lowering, slot, node, array);
+    return lowered(
+      {
+        kind: "index",
+        expr: {
+          kind: "case",
+          whens: [{ condition: isNull(source.sql, true), result: array }],
+        },
+        index: { kind: "columnRef", relation: joined.alias, name: "k" },
+      },
+      ty("string"),
+      [source],
+    );
+  }
+  const value = recur(inner);
+  if (!isArray(value)) {
+    return fail(
+      "unsupported_syntax",
+      "arrayJoin() takes an array or JSONExtractArrayRaw(…) argument.",
+      node.position,
+    );
+  }
+  if (value.aggregate || value.window) {
+    return fail(
+      "unsupported_syntax",
+      "arrayJoin() over an aggregate isn't supported; aggregate in a subquery and call arrayJoin() outside it.",
+      node.position,
+    );
+  }
+  const { item } = value.ty;
+  if (item === undefined) {
+    return fail(
+      "type_mismatch",
+      "arrayJoin() can't unnest an empty array literal.",
+      node.position,
+    );
+  }
+  const knownLength = constantLength(inner);
+  if (knownLength !== undefined && knownLength > MAX_ARRAY_JOIN) {
+    return fail(
+      "unsupported_syntax",
+      `HawkQL arrayJoin() takes arrays of at most ${MAX_ARRAY_JOIN} elements.`,
+      node.position,
+    );
+  }
+  const array =
+    value.sql.kind === "call"
+      ? value.sql
+      : coalesce(value.sql, call("array_of"));
+  const joined = registerArrayJoin(lowering, slot, node, array, knownLength);
   return lowered(
     {
       kind: "index",
-      expr: {
-        kind: "case",
-        whens: [{ condition: isNull(source.sql, true), result: array }],
-      },
+      expr: array,
       index: { kind: "columnRef", relation: joined.alias, name: "k" },
     },
-    ty("string"),
-    [source],
+    item,
+    [value],
   );
 };

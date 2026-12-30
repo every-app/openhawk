@@ -392,6 +392,9 @@ export const registerDataFusion = (db: DatabaseSync) => {
     const item = jsonArray(value)?.at(
       place > 0 ? place - 1 : place || Infinity,
     );
+    if (typeof item === "boolean") {
+      return Number(item);
+    }
     return typeof item === "string" || typeof item === "number" ? item : null;
   });
   db.aggregate("bool_or", boolOr);
