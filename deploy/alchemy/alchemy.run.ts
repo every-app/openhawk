@@ -9,7 +9,12 @@ import { accessGate, teamDomain } from "./access.ts";
 import { checkDatabase } from "./database.ts";
 import { lake } from "./lake.ts";
 import { providers } from "./providers.ts";
-import { installName, installSettings, workerSettings } from "./settings.ts";
+import {
+  installName,
+  installSettings,
+  locationSettings,
+  workerSettings,
+} from "./settings.ts";
 
 const [{ className }] = manifests.d1.resources.durableObjects;
 
@@ -29,6 +34,7 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const settings = yield* installSettings;
     const { name, hostname, emails } = settings;
+    const { d1LocationHint } = yield* locationSettings;
     const guarded = Alchemy.RemovalPolicy.protect();
 
     const {
@@ -48,6 +54,9 @@ export default Alchemy.Stack(
     }).pipe(guarded);
     const database = yield* Cloudflare.D1.Database("Database", {
       migrations: manifests.d1.migrations.dir,
+      ...(d1LocationHint === undefined
+        ? {}
+        : { primaryLocationHint: d1LocationHint }),
     }).pipe(guarded);
     const checkedAt = yield* Clock.currentTimeMillis;
     yield* CheckDatabase({

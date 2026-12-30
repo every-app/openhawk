@@ -36,6 +36,7 @@ CLOUDFLARE_API_TOKEN=<token>
 - `ALCHEMY_STAGE` is the name of the install. Don't change it later.
 - `STANDALONE_HOSTNAME` is an address that nothing else uses.
 - `ACCESS_ALLOWED_EMAILS` is who can sign in. The first email is the owner, and the others are admins.
+- `D1_LOCATION_HINT` is optional. It asks Cloudflare to put the database near `weur`, `eeur`, `wnam`, `enam`, `apac` or `oc`. Set it before the first deploy. It isn't a guarantee, and it doesn't cover events: Cloudflare can't keep OpenHawk's event storage in the EU only.
 
 ## 3. Deploy
 

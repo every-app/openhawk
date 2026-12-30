@@ -138,7 +138,10 @@ export const manifests = {
   }),
   postgres: defineEveryApp({
     ...app,
-    database: { provider: "postgres", region: "aws:us-east-1" },
+    database: {
+      provider: "postgres",
+      region: setting("POSTGRES_REGION") || "aws:us-east-1",
+    },
     resources: {
       ...resources,
       durableObjects: [{ name: "BASIN_FOLD", className: "BasinFold" }],
@@ -155,7 +158,11 @@ if (
   basename(program) === "release-pack.ts" ||
   (basename(program).startsWith("everyapp") && args.includes("release"))
 ) {
-  for (const name of ["POSTGRES_DATABASE_URL", "HYPERDRIVE_ORIGIN_URL"]) {
+  for (const name of [
+    "POSTGRES_DATABASE_URL",
+    "HYPERDRIVE_ORIGIN_URL",
+    "POSTGRES_REGION",
+  ]) {
     if (setting(name)) {
       process.stderr.write(
         `Nothing was packed. .everyapp/secrets.env has ${name}, which is only for this install. Pack a release from a clone without that file.\n`,

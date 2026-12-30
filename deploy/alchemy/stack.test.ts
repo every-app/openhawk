@@ -134,4 +134,17 @@ describe("the stack of a deploy", () => {
       );
     }),
   );
+
+  it.live("places the database only when asked", () =>
+    Effect.gen(function* () {
+      const unset = yield* compiled({});
+      expect(unset.resources["Database"]?.Props).not.toHaveProperty(
+        "primaryLocationHint",
+      );
+      const placed = yield* compiled({ D1_LOCATION_HINT: "weur" });
+      expect(placed.resources["Database"]?.Props).toMatchObject({
+        primaryLocationHint: "weur",
+      });
+    }),
+  );
 });
