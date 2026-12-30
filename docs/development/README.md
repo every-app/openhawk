@@ -33,12 +33,8 @@ CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://localhost/
 
 ## Changing the database
 
-Installs keep their data when they update, so never edit or delete a released migration. Change the tables, then run `pnpm db:generate` to add a new one.
+Change the tables, then run `pnpm db:generate`. Never edit a released migration, because installs have already run it.
 
-An update changes the database before it replaces the code, so the previous version must keep working. Only add tables, indexes that aren't unique, and columns that are optional or have a default.
+Only add things, so the previous version keeps working during an update. A new required column needs a default. To remove or rename something, first release a version that doesn't use it. In a later release, add `-- everyapp:contract <that version>` to the migration, and list that version in `drizzle/releases/migrations.json`.
 
-To drop, rename or tighten something, first release a version that works either way. In a later release, put `-- everyapp:contract <that version>` in the migration. That version must be in `drizzle/releases/migrations.json`: if it had no migrations, add it as `"v0.2.0": {}`. Someone who skips that version may see errors until their update finishes.
-
-`pnpm check` fails if a migration breaks these rules. `pnpm test:db` updates a v0.1.0 install that has data, and checks that nothing is lost.
-
-`pnpm release:pack` stops if the release has a new migration that isn't in `drizzle/releases/migrations.json` yet. It prints the lines to add.
+`pnpm check` fails if a migration breaks these rules.
