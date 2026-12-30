@@ -9,7 +9,12 @@ import { accessGate, teamDomain } from "./access.ts";
 import { checkDatabase } from "./database.ts";
 import { lake } from "./lake.ts";
 import { providers } from "./providers.ts";
-import { installName, installSettings, workerSettings } from "./settings.ts";
+import {
+  installName,
+  installSettings,
+  residencySettings,
+  workerSettings,
+} from "./settings.ts";
 
 const [{ className }] = manifests.d1.resources.durableObjects;
 
@@ -29,7 +34,12 @@ export default Alchemy.Stack(
   Effect.gen(function* () {
     const settings = yield* installSettings;
     const { name, hostname, emails } = settings;
+    const { jurisdiction, d1LocationHint } = yield* residencySettings;
     const guarded = Alchemy.RemovalPolicy.protect();
+    const resourceJurisdiction =
+      jurisdiction === undefined || jurisdiction === "default"
+        ? undefined
+        : jurisdiction;
 
     const {
       accountId,
@@ -39,15 +49,27 @@ export default Alchemy.Stack(
       sinkToken,
       stream,
       warehouse,
-    } = yield* lake(name).pipe(guarded);
+    } = yield* lake(name, jurisdiction).pipe(guarded);
     const replays = yield* Cloudflare.R2.Bucket("Replays", {
       forceDestroy: true,
+      ...(resourceJurisdiction === undefined
+        ? {}
+        : { jurisdiction: resourceJurisdiction }),
     }).pipe(guarded);
     const symbols = yield* Cloudflare.R2.Bucket("Symbols", {
       forceDestroy: true,
+      ...(resourceJurisdiction === undefined
+        ? {}
+        : { jurisdiction: resourceJurisdiction }),
     }).pipe(guarded);
     const database = yield* Cloudflare.D1.Database("Database", {
       migrations: manifests.d1.migrations.dir,
+      ...(resourceJurisdiction === undefined
+        ? {}
+        : { jurisdiction: resourceJurisdiction }),
+      ...(d1LocationHint === undefined
+        ? {}
+        : { primaryLocationHint: d1LocationHint }),
     }).pipe(guarded);
     const checkedAt = yield* Clock.currentTimeMillis;
     yield* CheckDatabase({

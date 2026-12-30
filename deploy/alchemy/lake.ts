@@ -9,23 +9,36 @@ import {
   STREAM_FIELDS,
 } from "../../config-values.gen.ts";
 import { LakeMetadata } from "./lake-metadata.ts";
+import type { DataJurisdiction } from "./settings.ts";
 import { waitForSinkToken } from "./sink-token.ts";
 
 const WaitForSinkToken = Alchemy.Action("WaitForSinkToken", waitForSinkToken);
 
-export const lake = Effect.fn("lake")(function* lake(name: string) {
+export const lake = Effect.fn("lake")(function* lake(
+  name: string,
+  jurisdiction?: DataJurisdiction,
+) {
   const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
+  const bucketJurisdiction =
+    jurisdiction === undefined || jurisdiction === "default"
+      ? undefined
+      : jurisdiction;
   const bucket = yield* Cloudflare.R2.Bucket("Lake", {
     forceDestroy: true,
+    ...(bucketJurisdiction === undefined
+      ? {}
+      : { jurisdiction: bucketJurisdiction }),
   });
   const catalog = yield* Cloudflare.Basin.Catalog("Catalog", { bucket });
   const { bucketName } = yield* LakeMetadata("Metadata", {
     accountId,
     bucketName: catalog.bucketName,
   });
+  const scopeJurisdiction = bucketJurisdiction ?? "default";
   const lakeOnly = bucketName.pipe(
     Output.map((lakeName) => ({
-      [`com.cloudflare.edge.r2.bucket.${accountId}_default_${lakeName}`]: "*",
+      [`com.cloudflare.edge.r2.bucket.${accountId}_${scopeJurisdiction}_${lakeName}`]:
+        "*",
     })),
   );
   const queryToken = yield* Cloudflare.ApiToken.AccountApiToken("QueryToken", {

@@ -36,6 +36,9 @@ CLOUDFLARE_API_TOKEN=<token>
 - `ALCHEMY_STAGE` is the name of the install. Don't change it later.
 - `STANDALONE_HOSTNAME` is an address that nothing else uses.
 - `ACCESS_ALLOWED_EMAILS` is who can sign in. The first email is the owner, and the others are admins.
+- Optional data residency settings (set before the first deploy; changing them later replaces buckets and the database):
+  - `DATA_JURISDICTION`: `default` (unset), `eu`, or `fedramp`. Applies to the R2 buckets (`Lake`, `Replays`, `Symbols`), the lake API token scopes, and the D1 database.
+  - `D1_LOCATION_HINT`: `wnam`, `enam`, `weur`, `eeur`, `apac`, or `oc`. Sets D1's `primaryLocationHint`.
 
 ## 3. Deploy
 

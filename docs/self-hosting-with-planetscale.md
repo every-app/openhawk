@@ -31,6 +31,8 @@ You need Node 24.22 or newer, pnpm, [PlanetScale's CLI](https://planetscale.com/
 
    To pay through your Cloudflare bill, [create it in Cloudflare's dashboard](https://planetscale.com/docs/connect/cloudflare) instead of with the second command. Name it `openhawk`, and choose Postgres and your plan.
 
+   To place the database in another region (such as `eu-west` for EU residency), pass that region to `pscale database create` and add `POSTGRES_REGION=aws:eu-west-1` (matching your PlanetScale cloud region) to `.everyapp/secrets.env` in step 4.
+
 4. Save the connection URL in `.everyapp/secrets.env`. Keep a copy of this file, because every update needs it:
 
    ```bash

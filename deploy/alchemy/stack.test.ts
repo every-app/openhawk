@@ -134,4 +134,31 @@ describe("the stack of a deploy", () => {
       );
     }),
   );
+
+  it.live("keeps default jurisdiction omitted when unset", () =>
+    Effect.gen(function* () {
+      const { resources } = yield* compiled({});
+      for (const id of ["Lake", "Replays", "Symbols", "Database"]) {
+        expect(resources[id]?.Props).not.toHaveProperty("jurisdiction");
+      }
+      expect(resources["Database"]?.Props).not.toHaveProperty(
+        "primaryLocationHint",
+      );
+    }),
+  );
+
+  it.live("passes EU data residency settings to R2 buckets and D1", () =>
+    Effect.gen(function* () {
+      const { resources } = yield* compiled({
+        DATA_JURISDICTION: "eu",
+        D1_LOCATION_HINT: "weur",
+      });
+      for (const id of ["Lake", "Replays", "Symbols", "Database"]) {
+        expect(resources[id]?.Props).toMatchObject({ jurisdiction: "eu" });
+      }
+      expect(resources["Database"]?.Props).toMatchObject({
+        primaryLocationHint: "weur",
+      });
+    }),
+  );
 });

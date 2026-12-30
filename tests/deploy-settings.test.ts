@@ -33,7 +33,7 @@ const run = Effect.fn("run")(function* ({ secrets, program, command }: Run) {
   yield* fs.writeFileString(
     path.join(checkout, program),
     `import("./everyapp.config.ts").then(({ default: { database } }) =>
-      console.log(JSON.stringify({ database: database.provider })));`,
+      console.log(JSON.stringify({ database: database.provider, region: "region" in database ? database.region : undefined })));`,
   );
   const handle = yield* (yield* ChildProcessSpawner.ChildProcessSpawner).spawn(
     ChildProcess.make(process.execPath, [
@@ -47,7 +47,12 @@ const run = Effect.fn("run")(function* ({ secrets, program, command }: Run) {
 }, Effect.scoped);
 
 const decode = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ database: Schema.String })),
+  Schema.fromJsonString(
+    Schema.Struct({
+      database: Schema.String,
+      region: Schema.optional(Schema.String),
+    }),
+  ),
 );
 
 const deploy = (secrets: string | undefined) =>
@@ -58,15 +63,28 @@ const deployed = (secrets: string | undefined) =>
 
 describe("what .everyapp/secrets.env decides", () => {
   it.live.each([
-    [undefined, "d1"],
-    ["OTHER=1\n", "d1"],
-    ["# POSTGRES_DATABASE_URL=postgresql://old\n", "d1"],
-    ["POSTGRES_DATABASE_URL=\n", "d1"],
-    [POSTGRES, "postgres"],
-    ["export HYPERDRIVE_ORIGIN_URL=postgresql://db/app\n", "postgres"],
-  ])("picks the database: %j", ([secrets, database]) =>
+    { secrets: undefined, expected: { database: "d1" } },
+    { secrets: "OTHER=1\n", expected: { database: "d1" } },
+    {
+      secrets: "# POSTGRES_DATABASE_URL=postgresql://old\n",
+      expected: { database: "d1" },
+    },
+    { secrets: "POSTGRES_DATABASE_URL=\n", expected: { database: "d1" } },
+    {
+      secrets: POSTGRES,
+      expected: { database: "postgres", region: "aws:us-east-1" },
+    },
+    {
+      secrets: `${POSTGRES}POSTGRES_REGION=aws:eu-west-1\n`,
+      expected: { database: "postgres", region: "aws:eu-west-1" },
+    },
+    {
+      secrets: "export HYPERDRIVE_ORIGIN_URL=postgresql://db/app\n",
+      expected: { database: "postgres", region: "aws:us-east-1" },
+    },
+  ])("picks the database: $secrets", ({ secrets, expected }) =>
     Effect.gen(function* () {
-      expect(yield* deployed(secrets)).toEqual({ database });
+      expect(yield* deployed(secrets)).toEqual(expected);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
