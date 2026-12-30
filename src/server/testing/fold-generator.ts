@@ -128,7 +128,7 @@ export const foldSteps = (seed: number, now: number) => {
   const uuid = (kind: string, count: number) =>
     `0193f6d2-7c1e-7000-${kind}-${String(below(count)).padStart(12, "0")}`;
   const happened = () =>
-    iso(now - (10 + below(40)) * DAY + below(3) * HOUR + below(3) * 1799);
+    iso(now - (10 + below(40)) * DAY + (1 + below(3)) * HOUR + below(3) * 1799);
   const received = () =>
     iso(now + (chance(0.5) ? -5 : 5) * DAY + below(4) * 30_000 + below(2));
 
