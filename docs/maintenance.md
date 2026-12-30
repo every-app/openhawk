@@ -4,7 +4,7 @@
 
 A D1 database holds up to 10 GB, which lasts about 14 months at 5 million events a month. If you expect to need more, start with [PlanetScale](self-hosting-with-planetscale.md).
 
-[Check the size in Cloudflare](https://dash.cloudflare.com/?to=/:account/workers/d1), because OpenHawk doesn't warn you. If the database fills up, new events are still saved, but people, errors, replays and the default dashboard stop updating. To make room, delete a project you don't need.
+[Check the size in Cloudflare](https://dash.cloudflare.com/?to=/:account/workers/d1). OpenHawk also logs a warning at 80% and an error at 95%. To find them, search the Worker's logs for `D1 database`. If the database fills up, new events are still saved, but people, errors, replays and the default dashboard stop updating. To make room, delete a project you don't need.
 
 ## Recordings
 

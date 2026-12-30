@@ -11,6 +11,7 @@ import {
 import { databaseLayer } from "../db/database.ts";
 import type { Database, DatabaseEnv, DatabaseLayer } from "../db/database.ts";
 import { WebCryptoLayer } from "./lib/crypto.ts";
+import { warnWhenNearlyFull } from "./storage/d1-size.ts";
 import { FoldResult, FoldRunner } from "./storage/fold-runner.ts";
 import { IDENTITY_NAMESPACE } from "./storage/identity-build.ts";
 import {
@@ -194,6 +195,9 @@ export const runHousekeeping = <Requirements>(
 ) =>
   Effect.gen(function* () {
     const database = databaseLayer(env);
+    if (env.DATABASE_PROVIDER === "d1" && env.DB !== undefined) {
+      yield* warnWhenNearlyFull(env.DB);
+    }
     const { behind } = yield* maintainEvents(database);
     if (Result.isFailure(database)) {
       return yield* database.failure;
