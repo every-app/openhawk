@@ -39,12 +39,26 @@ export const shortDay = (value: string, locales: Intl.LocalesArgument) =>
 export const fullDay = (value: string, locales: Intl.LocalesArgument) =>
   dayText(value, locales, { month: "short", day: "numeric", year: "numeric" });
 
+const momentDate = (value: string): Date | undefined => {
+  if (!MOMENT.test(value)) {
+    return undefined;
+  }
+  const date = new Date(value);
+  const day = value.slice(0, 10);
+  const midnight = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ||
+    Number.isNaN(midnight.getTime()) ||
+    midnight.toISOString().slice(0, 10) !== day
+    ? undefined
+    : date;
+};
+
 const timeText = (
-  value: string,
+  value: Date,
   locales: Intl.LocalesArgument,
   options: Intl.DateTimeFormatOptions,
 ) =>
-  new Date(value).toLocaleString(locales, {
+  value.toLocaleString(locales, {
     ...options,
     hour: "numeric",
     minute: "2-digit",
@@ -54,31 +68,35 @@ export const shortTime = (
   value: string,
   locales: Intl.LocalesArgument,
   timeZone?: string,
-) =>
-  timeZone !== undefined && MOMENT.test(value)
-    ? timeText(value, locales, { timeZone })
+) => {
+  const date = timeZone === undefined ? undefined : momentDate(value);
+  return date !== undefined && timeZone !== undefined
+    ? timeText(date, locales, { timeZone })
     : shortDay(value, locales);
+};
 
 export const fullTime = (
   value: string,
   locales: Intl.LocalesArgument,
   timeZone?: string,
-) =>
-  timeZone !== undefined && MOMENT.test(value)
-    ? timeText(value, locales, {
+) => {
+  const date = timeZone === undefined ? undefined : momentDate(value);
+  return date !== undefined && timeZone !== undefined
+    ? timeText(date, locales, {
         month: "short",
         day: "numeric",
         timeZone,
         timeZoneName: "short",
       })
     : fullDay(value, locales);
+};
 
 export const momentText = (value: unknown): string | undefined => {
-  if (typeof value !== "string" || !MOMENT.test(value)) {
+  if (typeof value !== "string") {
     return undefined;
   }
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
+  const date = momentDate(value);
+  return date === undefined
     ? undefined
     : `${dayLabel(date)}, ${timeOfDay(value)}`;
 };
