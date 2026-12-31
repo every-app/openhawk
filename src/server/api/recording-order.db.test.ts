@@ -59,8 +59,8 @@ const recording = (
 ) =>
   Effect.gen(function* insert() {
     yield* query(
-      `insert into session_recordings (project_id, session_id, distinct_id, first_timestamp, last_timestamp, first_received_at)
-        values (1, '${session}', 'user', ${start}, ${start} + interval '${seconds} seconds', now())`,
+      `insert into session_recordings (project_id, session_id, distinct_id, first_timestamp, last_timestamp, retention_period_days, first_received_at)
+        values (1, '${session}', 'user', ${start}, ${start} + interval '${seconds} seconds', 36500, now())`,
     );
     yield* query(
       `insert into session_recording_blocks (project_id, session_id, uuid, object_key, start_time,
